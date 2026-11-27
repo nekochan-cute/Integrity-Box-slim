@@ -62,4 +62,6 @@ resetprop --compact >/dev/null 2>&1 || true
 
 sh "$MODPATH/integrity_setup.sh" --restart || echo "! Failed to configure the integrity setup"
 
+sh "$MODPATH/autoupdate.sh" --start
+
 }&

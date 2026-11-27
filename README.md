@@ -19,6 +19,8 @@ Flash the zip, reboot, then press the module's Action button. The action:
 3. runs PIF's `autopif4.sh`, which fetches a Pixel Canary fingerprint
 4. applies the integrity setup below and restarts Play Services and the Play Store
 
+On KernelSU and APatch the Action dialog closes 5 seconds after it finishes.
+
 Nothing is downloaded during installation. No fingerprint is bundled, so spoofing starts after the first Action.
 
 An existing `custom.pif.prop` from Integrity Box is kept; its `spoofPixel` and `spoofApps` entries are removed since upstream PIF does not use them. A legacy `custom.pif.json` is converted with upstream PIF's migration script when Tricky Store is active, with the original saved as `custom.pif.json.bak`.
@@ -42,6 +44,16 @@ It shows the module, fingerprint and keybox state, runs the Action, checks the k
 
 The Action, the revocation check and the HMA config run through the manager's `ksu.spawn`, so the page stays responsive and the Action log is shown while it runs. Other controls are disabled until the Action finishes. Managers without `ksu.spawn` fall back to `ksu.exec`, which blocks the page until the command ends.
 
+## Daily auto update
+
+The "Daily auto update" option (`/data/adb/Box-Brain/auto-update`) starts `autoupdate.sh` at boot, or right away when it is turned on in the WebUI. It runs the Action with `--auto` once a day, retrying hourly after a failure, and stops when the option is turned off.
+
+- The keybox is downloaded as usual unless `keep-keybox` is set.
+- The fingerprint is only replaced when a newer Pixel Canary build is out, so a random Pixel is not picked again every day.
+- Play Services and the Play Store are restarted only when the keybox, fingerprint or integrity setup changed.
+
+The last successful update, including a manual Action, is stored in `last-update` and shown in the WebUI. The output of the last automatic run is kept in `auto-update.log`.
+
 ## Hide My Applist
 
 `hma-config.json` is Integrity Box's Hide My Applist config (Meow Blacklist / Whitelist templates). The WebUI's "Apply HMA config" runs `hma.sh`, which picks the first installed app of HMA-OSS (`org.frknkrc44.hma_oss`), `com.google.android.hmal` and Hide My Applist (`com.tsng.hidemyapplist`):
@@ -56,6 +68,7 @@ The current config is first saved as `/data/adb/HMA/config_<date>.json`, which i
 Files in `/data/adb/Box-Brain`:
 
 - `keep-keybox`: do not download the keybox
+- `auto-update`: update the keybox and fingerprint daily, see above
 - `blacklist.txt`: package names to leave out of `target.txt`, one per line
 - `hash.txt`: VBMeta digest (SHA-256) to set as `ro.boot.vbmeta.digest` on boot
 - `NoLineageProp`: delete properties with `lineage` in their name on boot
@@ -73,7 +86,7 @@ The first `keybox.xml` and `target.txt` that get replaced are saved as `.bak` an
 - A single-page WebUI instead of the 24-page one, no images, translations or install animation
 - No Telegram link opened on install, no removal of other modules
 - No DNS changes, direct IP downloads or `setenforce 0` while fetching the keybox or applying the HMA config
-- No forced `system.prop`, root manager file mover, TWRP folder renamer or background daemon
+- No forced `system.prop`, root manager file mover or TWRP folder renamer, and no background process unless the daily auto update is turned on
 - No `updateJson`, so root managers do not offer the full Integrity Box as an update
 
 ## Building

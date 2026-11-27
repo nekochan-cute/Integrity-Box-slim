@@ -2,6 +2,8 @@ MODPATH="${0%/*}"
 BOX=/data/adb/Box-Brain
 TS=/data/adb/tricky_store
 KEYBOX_URL=https://github.com/MeowDump/Integrity-Box/releases/download/archive/Megatron
+# --auto: daily update, only restarts Play Services when something changed
+[ "$1" = --auto ] && AUTO=1
 
 # ensure not running in busybox ash standalone shell
 if [ -n "$ASH_STANDALONE" ]; then
@@ -11,8 +13,9 @@ fi
 
 TMP=$(mktemp -d /data/local/tmp/ibslim.XXXXXX) || exit 1
 trap "rm -rf $TMP" EXIT
-mkdir -p $TS
+mkdir -p $TS $BOX
 RC=0
+KEYBOX_CHANGED=0
 
 download() {
     curl -fsL -o "$2" "$1" 2>/dev/null && return
@@ -20,6 +23,11 @@ download() {
         [ -x $BB ] && $BB wget -q -T 15 -O "$2" "$1" && return
     done
     return 1
+}
+
+# Canary build part of the fingerprint, which is the same for every Pixel
+build_id() {
+    grep -m1 '^FINGERPRINT=' "$1" 2>/dev/null | cut -d/ -f4-5
 }
 
 if [ -f $BOX/keep-keybox ]; then
@@ -44,6 +52,7 @@ else
         cp -f $TMP/keybox.xml $TS/keybox.xml
         # keys generated with the old keybox
         rm -rf $TS/key_db/* $TS/persistent_keys/*
+        KEYBOX_CHANGED=1
         echo "- Keybox updated"
     fi
 fi
@@ -66,16 +75,38 @@ echo "- Added $(wc -l < $TS/target.txt) apps to target.txt"
 
 if [ -f $MODPATH/autopif4.sh ]; then
     [ -f $MODPATH/skipmatchdevice ] || MATCHFLAG=-m
-    sh $MODPATH/autopif4.sh $MATCHFLAG || RC=1
+    UPDATE_PIF=1
+    if [ -n "$AUTO" ] && [ -n "$(build_id $MODPATH/custom.pif.prop)" ]; then
+        # outside the module directory autopif4.sh only writes pif.prop and does not restart anything
+        cp -f $MODPATH/autopif4.sh $TMP/autopif4.sh
+        if ! (cd $TMP && sh $TMP/autopif4.sh $MATCHFLAG > $TMP/autopif4.log 2>&1); then
+            cat $TMP/autopif4.log
+            echo "! Fingerprint check failed"
+            RC=1
+            UPDATE_PIF=
+        elif [ "$(build_id $TMP/pif.prop)" = "$(build_id $MODPATH/custom.pif.prop)" ]; then
+            echo "- Fingerprint is up to date"
+            UPDATE_PIF=
+        fi
+    fi
+    [ -n "$UPDATE_PIF" ] && { sh $MODPATH/autopif4.sh $MATCHFLAG || RC=1; }
 fi
-sh "$MODPATH/integrity_setup.sh" || RC=1
-sh "$MODPATH/killpi.sh"
+if [ -n "$AUTO" ]; then
+    sh "$MODPATH/integrity_setup.sh" --restart || RC=1
+    [ $KEYBOX_CHANGED = 1 ] && sh "$MODPATH/killpi.sh"
+else
+    sh "$MODPATH/integrity_setup.sh" || RC=1
+    sh "$MODPATH/killpi.sh"
+fi
 
-[ $RC -eq 0 ] && echo -e "\nDone!"
+if [ $RC -eq 0 ]; then
+    date +%s > $BOX/last-update
+    echo -e "\nDone!"
+fi
 
 # warn since KernelSU/APatch's implementation automatically closes if successful
-if [ "$KSU" = "true" -o "$APATCH" = "true" ] && [ "$KSU_NEXT" != "true" ] && [ "$KSU_SUKISU" != "true" ] && [ "$WKSU" != "true" ] && [ "$MMRL" != "true" ]; then
-    echo -e "\nClosing dialog in 20 seconds ..."
-    sleep 20
+if [ -z "$AUTO" ] && [ "$KSU" = "true" -o "$APATCH" = "true" ] && [ "$KSU_NEXT" != "true" ] && [ "$KSU_SUKISU" != "true" ] && [ "$WKSU" != "true" ] && [ "$MMRL" != "true" ]; then
+    echo -e "\nClosing dialog in 5 seconds ..."
+    sleep 5
 fi
 exit $RC
