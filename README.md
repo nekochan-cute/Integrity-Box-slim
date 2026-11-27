@@ -104,6 +104,13 @@ Pushing a tag named after `module.prop`'s version (for example `v45-slim.2`) bui
 
 ## Changes
 
+### v45-slim.3
+
+- Added an optional daily auto update of the keybox and fingerprint.
+- Added a Japanese WebUI with a language selector.
+- Removed the PIF Advanced Settings from the WebUI.
+- Shortened the Action dialog wait from 20 to 5 seconds.
+
 ### v45-slim.2
 
 - Added Integrity Box's Hide My Applist config with an "Apply HMA config" WebUI button that also supports Hide My Applist (`com.tsng.hidemyapplist`).
