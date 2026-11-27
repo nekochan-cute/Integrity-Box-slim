@@ -144,11 +144,6 @@ ul.files li { display: flex; justify-content: space-between; gap: 8px; align-ite
 </section>
 
 <section>
-  <h2>PIF Advanced Settings</h2>
-  <div id="pif"></div>
-</section>
-
-<section>
   <h2>Hide My Applist</h2>
   <dl id="hma"></dl>
   <button id="apply-hma">Apply HMA config</button>
@@ -171,16 +166,6 @@ const SWITCHES = [
   [`${MOD}/skippersistprop`, 'Skip persist props', 'PIF leaves ROM spoofing persist props alone'],
   [`${MOD}/scripts-only-mode`, 'Scripts-only mode', 'No Zygisk spoofing, applied on next install'],
 ];
-
-const PIF_SETTINGS = {
-  spoofBuild: [0, 1],
-  spoofProps: [0, 1],
-  spoofProvider: [0, 1],
-  spoofSignature: [0, 1],
-  spoofVendingFinger: [0, 1],
-  spoofVendingSdk: [0, 1],
-  verboseLogs: [0, 1, 2, 3, 100],
-};
 
 const $ = (id) => document.getElementById(id);
 
@@ -459,53 +444,6 @@ async function saveFiles() {
   await Promise.all([loadFiles(), loadStatus()]);
 }
 
-async function loadPif() {
-  const box = $('pif');
-  const { errno, stdout } = await exec(`cat ${MOD}/custom.pif.prop`);
-  box.replaceChildren();
-  if (errno !== 0) {
-    box.innerHTML = '<p class="muted">No custom.pif.prop yet, run Action first.</p>';
-    return;
-  }
-  const values = parseKeyValues(stdout);
-  for (const [key, choices] of Object.entries(PIF_SETTINGS)) {
-    const label = document.createElement('label');
-    const select = document.createElement('select');
-    label.className = 'switch';
-    label.textContent = key;
-    const current = values[key] ?? '';
-    const options = choices.map(String);
-    if (!options.includes(current)) options.push(current);
-    for (const choice of options) {
-      const option = document.createElement('option');
-      option.value = option.textContent = choice;
-      select.append(option);
-    }
-    select.value = current;
-    select.onchange = () => savePif(key, select.value);
-    label.append(select);
-    box.append(label);
-  }
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent = 'Changes apply right away; Play Services and the Play Store are restarted.';
-  box.append(note);
-}
-
-async function savePif(key, value) {
-  if (!/^[\w./:-]+$/.test(value)) return;
-  const { errno } = await exec(`
-    P=${MOD}/custom.pif.prop
-    if grep -q '^${key}=' $P; then
-      sed -i 's|^${key}=.*|${key}=${value}|' $P
-    else
-      echo '${key}=${value}' >> $P
-    fi
-    sh ${MOD}/killpi.sh >/dev/null 2>&1
-  `);
-  toast(errno === 0 ? `${key}=${value}` : 'Failed');
-}
-
 async function runAction() {
   // keep the page responsive, but do not let other controls edit files the Action rewrites
   const controls = [...document.querySelectorAll('button, input, select, textarea')].filter((el) => !el.disabled);
@@ -515,7 +453,7 @@ async function runAction() {
   } finally {
     controls.forEach((el) => { el.disabled = false; });
   }
-  await Promise.all([loadStatus(), loadKeybox(), loadFiles(), loadPif()]);
+  await Promise.all([loadStatus(), loadKeybox(), loadFiles()]);
 }
 
 async function loadHma() {
@@ -560,7 +498,6 @@ if (typeof ksu === 'undefined') {
   loadKeybox();
   loadSwitches();
   loadFiles();
-  loadPif();
   loadHma();
 }
 </script>

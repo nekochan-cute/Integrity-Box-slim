@@ -38,7 +38,7 @@ The boot service restarts DroidGuard and the Play Store only if this setup chang
 
 KernelSU, APatch and MMRL open it from the module list. On Magisk use [KsuWebUI Standalone](https://github.com/5ec1cff/KsuWebUIStandalone) or MMRL.
 
-It shows the module, fingerprint and keybox state, runs the Action, checks the keybox against Google's revocation list, loads a keybox file from `/sdcard` (which turns on `keep-keybox`), applies the Hide My Applist config, and edits the options below, `target.txt` and PIF's Advanced Settings.
+It shows the module, fingerprint and keybox state, runs the Action, checks the keybox against Google's revocation list, loads a keybox file from `/sdcard` (which turns on `keep-keybox`), applies the Hide My Applist config, and edits the options below and `target.txt`.
 
 The Action, the revocation check and the HMA config run through the manager's `ksu.spawn`, so the page stays responsive and the Action log is shown while it runs. Other controls are disabled until the Action finishes. Managers without `ksu.spawn` fall back to `ksu.exec`, which blocks the page until the command ends.
 
