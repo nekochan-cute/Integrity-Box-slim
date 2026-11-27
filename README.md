@@ -42,6 +42,8 @@ KernelSU, APatch and MMRL open it from the module list. On Magisk use [KsuWebUI 
 
 It shows the module, fingerprint and keybox state, runs the Action, checks the keybox against Google's revocation list, loads a keybox file from `/sdcard` (which turns on `keep-keybox`), applies the Hide My Applist config, and edits the options below and `target.txt`.
 
+The page is available in English and Japanese. It follows the system language by default; the selector in the header overrides it.
+
 The Action, the revocation check and the HMA config run through the manager's `ksu.spawn`, so the page stays responsive and the Action log is shown while it runs. Other controls are disabled until the Action finishes. Managers without `ksu.spawn` fall back to `ksu.exec`, which blocks the page until the command ends.
 
 ## Daily auto update
@@ -83,7 +85,7 @@ The first `keybox.xml` and `target.txt` that get replaced are saved as `.bak` an
 ## Differences from Integrity Box
 
 - Upstream PlayIntegrityFork instead of the MeowDump fork, so no `spoofPixel`, per-app spoofing or pause switch
-- A single-page WebUI instead of the 24-page one, no images, translations or install animation
+- A single-page WebUI instead of the 24-page one, no images or install animation, and only English and Japanese
 - No Telegram link opened on install, no removal of other modules
 - No DNS changes, direct IP downloads or `setenforce 0` while fetching the keybox or applying the HMA config
 - No forced `system.prop`, root manager file mover or TWRP folder renamer, and no background process unless the daily auto update is turned on

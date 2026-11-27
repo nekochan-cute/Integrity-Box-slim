@@ -35,7 +35,8 @@ body {
   color: var(--text);
   font: 15px/1.45 system-ui, sans-serif;
 }
-h1 { font-size: 20px; margin: 8px 0 16px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0 16px; }
+h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 16px; margin: 0 0 12px; }
 section {
   background: var(--card);
@@ -94,60 +95,67 @@ ul.files li { display: flex; justify-content: space-between; gap: 8px; align-ite
 </style>
 </head>
 <body>
-<h1>Integrity Box Slim</h1>
+<header>
+  <h1>Integrity Box Slim</h1>
+  <select id="lang" aria-label="Language">
+    <option value="auto" data-i18n="lang.auto">Auto</option>
+    <option value="en">English</option>
+    <option value="ja">日本語</option>
+  </select>
+</header>
 
 <section id="unsupported">
-  <p class="bad">This page needs the WebUI API of KernelSU, APatch, MMRL or KsuWebUI Standalone.</p>
+  <p class="bad" data-i18n="unsupported">This page needs the WebUI API of KernelSU, APatch, MMRL or KsuWebUI Standalone.</p>
 </section>
 
 <section>
-  <h2>Status</h2>
+  <h2 data-i18n="status.title">Status</h2>
   <dl id="status"></dl>
   <div class="row">
-    <button id="run-action">Run Action</button>
-    <button class="secondary" id="killpi">Restart Play Services</button>
+    <button id="run-action" data-i18n="status.runAction">Run Action</button>
+    <button class="secondary" id="killpi" data-i18n="status.killpi">Restart Play Services</button>
   </div>
   <pre id="action-log"></pre>
 </section>
 
 <section>
-  <h2>Keybox</h2>
+  <h2 data-i18n="keybox.title">Keybox</h2>
   <dl id="keybox"></dl>
   <div class="row">
-    <button class="secondary" id="check-revoked">Check revocation</button>
-    <button class="secondary" id="scan-keybox">Find keybox files</button>
+    <button class="secondary" id="check-revoked" data-i18n="keybox.checkRevoked">Check revocation</button>
+    <button class="secondary" id="scan-keybox" data-i18n="keybox.scan">Find keybox files</button>
   </div>
   <p class="muted" id="keybox-msg"></p>
   <ul class="files" id="keybox-files"></ul>
 </section>
 
 <section>
-  <h2>Options</h2>
+  <h2 data-i18n="options.title">Options</h2>
   <div id="switches"></div>
 </section>
 
 <section>
-  <h2>Files</h2>
+  <h2 data-i18n="files.title">Files</h2>
   <div class="field">
-    <span>Blacklist <small class="muted">(left out of target.txt on Action)</small></span>
+    <span><span data-i18n="files.blacklist">Blacklist</span> <small class="muted" data-i18n="files.blacklist.note">(left out of target.txt on Action)</small></span>
     <textarea id="blacklist" spellcheck="false"></textarea>
   </div>
   <div class="field">
-    <span>target.txt <small class="muted">(rewritten on Action)</small></span>
+    <span>target.txt <small class="muted" data-i18n="files.target.note">(rewritten on Action)</small></span>
     <textarea id="target" spellcheck="false"></textarea>
   </div>
   <div class="field">
-    <span>VBMeta digest <small class="muted">(applied on reboot, empty to disable)</small></span>
+    <span><span data-i18n="files.hash">VBMeta digest</span> <small class="muted" data-i18n="files.hash.note">(applied on reboot, empty to disable)</small></span>
     <input type="text" id="hash" spellcheck="false" autocomplete="off">
   </div>
-  <button id="save-files">Save</button>
+  <button id="save-files" data-i18n="files.save">Save</button>
 </section>
 
 <section>
   <h2>Hide My Applist</h2>
   <dl id="hma"></dl>
-  <button id="apply-hma">Apply HMA config</button>
-  <p class="muted">Replaces the HMA config with Integrity Box's templates. The current config is backed up to /data/adb/HMA.</p>
+  <button id="apply-hma" data-i18n="hma.apply">Apply HMA config</button>
+  <p class="muted" data-i18n="hma.note">Replaces the HMA config with Integrity Box's templates. The current config is backed up to /data/adb/HMA.</p>
   <pre id="hma-log"></pre>
 </section>
 
@@ -158,13 +166,195 @@ const TS = '/data/adb/tricky_store';
 const STATUS_URL = 'https://android.googleapis.com/attestation/status';
 const DOWNLOAD = `dl() { curl -fsL -o "$2" "$1" 2>/dev/null && return; for BB in /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do [ -x $BB ] && $BB wget -q -T 15 -O "$2" "$1" && return; done; return 1; }`;
 
+const I18N = {
+  en: {
+    'lang.auto': 'Auto',
+    'unsupported': 'This page needs the WebUI API of KernelSU, APatch, MMRL or KsuWebUI Standalone.',
+    'run.running': 'Running ...',
+    'run.done': 'Done',
+    'run.failed': 'Failed ({code})',
+    'failed': 'Failed',
+    'status.title': 'Status',
+    'status.runAction': 'Run Action',
+    'status.killpi': 'Restart Play Services',
+    'status.restarted': 'Restarted',
+    'status.module': 'Module',
+    'status.disabled': ' (disabled)',
+    'status.mode': 'Mode',
+    'status.scriptsOnly': 'Scripts-only',
+    'status.zygisk': 'Zygisk',
+    'status.enabled': 'Enabled',
+    'status.tsMissing': 'Not installed or disabled',
+    'status.fingerprint': 'Fingerprint',
+    'status.noFingerprint': 'None, run Action',
+    'status.expires': 'Expires',
+    'status.expired': ' (expired, run Action)',
+    'status.apps': ({ n }) => `${n} ${n === '1' ? 'app' : 'apps'}`,
+    'status.missing': 'Missing',
+    'status.patch': 'Security patch',
+    'status.lastUpdate': 'Last update',
+    'status.never': 'Never',
+    'keybox.title': 'Keybox',
+    'keybox.checkRevoked': 'Check revocation',
+    'keybox.scan': 'Find keybox files',
+    'keybox.keys': 'Keys',
+    'keybox.certs': 'Certificates',
+    'keybox.missing': 'Missing, run Action or load one',
+    'keybox.downloading': 'Downloading revocation list ...',
+    'keybox.downloadFailed': 'Could not download the revocation list',
+    'keybox.revoked': 'Revoked: {r} of {n} certificates are on Google\'s list',
+    'keybox.notRevoked': 'Not revoked: no certificate is on Google\'s list',
+    'keybox.searching': 'Searching /sdcard ...',
+    'keybox.loadNote': 'Loading a keybox also turns on "Keep keybox"',
+    'keybox.noFiles': 'No keybox files found in /sdcard',
+    'keybox.load': 'Load',
+    'keybox.invalid': 'Not a valid keybox',
+    'keybox.already': 'Keybox is already loaded',
+    'keybox.loaded': 'Keybox loaded',
+    'options.title': 'Options',
+    'switch.keepKeybox': 'Keep keybox',
+    'switch.keepKeybox.note': 'Action and auto update do not download the keybox',
+    'switch.autoUpdate': 'Daily auto update',
+    'switch.autoUpdate.note': 'Updates the keybox and fingerprint once a day in the background',
+    'switch.noLineageProp': 'Delete LineageOS props',
+    'switch.noLineageProp.note': 'Applied on reboot',
+    'switch.skipMatchDevice': 'Skip device matching',
+    'switch.skipMatchDevice.note': 'autopif4 picks a random Pixel instead of yours',
+    'switch.skipDelProp': 'Skip prop deletion',
+    'switch.skipDelProp.note': 'PIF keeps ro.build.selinux and verifiedboot error props',
+    'switch.skipPersistProp': 'Skip persist props',
+    'switch.skipPersistProp.note': 'PIF leaves ROM spoofing persist props alone',
+    'switch.scriptsOnly': 'Scripts-only mode',
+    'switch.scriptsOnly.note': 'No Zygisk spoofing, applied on next install',
+    'files.title': 'Files',
+    'files.blacklist': 'Blacklist',
+    'files.blacklist.note': '(left out of target.txt on Action)',
+    'files.target.note': '(rewritten on Action)',
+    'files.hash': 'VBMeta digest',
+    'files.hash.note': '(applied on reboot, empty to disable)',
+    'files.save': 'Save',
+    'files.badHash': 'VBMeta digest must be 64 hex characters',
+    'files.saved': 'Saved',
+    'files.saveFailed': 'Failed to save',
+    'hma.apply': 'Apply HMA config',
+    'hma.note': 'Replaces the HMA config with Integrity Box\'s templates. The current config is backed up to /data/adb/HMA.',
+    'hma.app': 'App',
+    'hma.notInstalled': 'Not installed',
+    'hma.templates': 'Templates',
+    'hma.none': 'None',
+    'hma.apps': 'Configured apps',
+    'hma.applied': 'HMA config applied',
+  },
+  ja: {
+    'lang.auto': '自動',
+    'unsupported': 'このページには KernelSU、APatch、MMRL または KsuWebUI Standalone の WebUI API が必要です。',
+    'run.running': '実行中 ...',
+    'run.done': '完了',
+    'run.failed': '失敗しました ({code})',
+    'failed': '失敗しました',
+    'status.title': 'ステータス',
+    'status.runAction': 'Action を実行',
+    'status.killpi': 'Play 開発者サービスを再起動',
+    'status.restarted': '再起動しました',
+    'status.module': 'モジュール',
+    'status.disabled': '（無効）',
+    'status.mode': 'モード',
+    'status.scriptsOnly': 'スクリプトのみ',
+    'status.enabled': '有効',
+    'status.tsMissing': '未インストールまたは無効',
+    'status.fingerprint': 'フィンガープリント',
+    'status.noFingerprint': 'なし、Action を実行してください',
+    'status.expires': '有効期限',
+    'status.expired': '（期限切れ、Action を実行してください）',
+    'status.apps': '{n} 個のアプリ',
+    'status.missing': 'なし',
+    'status.patch': 'セキュリティパッチ',
+    'status.lastUpdate': '最終更新',
+    'status.never': '未実行',
+    'keybox.checkRevoked': '失効を確認',
+    'keybox.scan': 'Keybox ファイルを検索',
+    'keybox.keys': '鍵',
+    'keybox.certs': '証明書',
+    'keybox.missing': 'なし、Action を実行するかファイルを読み込んでください',
+    'keybox.downloading': '失効リストをダウンロード中 ...',
+    'keybox.downloadFailed': '失効リストをダウンロードできませんでした',
+    'keybox.revoked': '失効済み: {n} 件中 {r} 件の証明書が Google のリストに載っています',
+    'keybox.notRevoked': '失効していません: Google のリストに載っている証明書はありません',
+    'keybox.searching': '/sdcard を検索中 ...',
+    'keybox.loadNote': 'Keybox を読み込むと「Keybox を維持」もオンになります',
+    'keybox.noFiles': '/sdcard に Keybox ファイルが見つかりませんでした',
+    'keybox.load': '読み込む',
+    'keybox.invalid': '有効な Keybox ではありません',
+    'keybox.already': 'この Keybox は読み込み済みです',
+    'keybox.loaded': 'Keybox を読み込みました',
+    'options.title': 'オプション',
+    'switch.keepKeybox': 'Keybox を維持',
+    'switch.keepKeybox.note': 'Action と自動更新で Keybox をダウンロードしません',
+    'switch.autoUpdate': '毎日自動更新',
+    'switch.autoUpdate.note': 'Keybox とフィンガープリントを1日1回バックグラウンドで更新します',
+    'switch.noLineageProp': 'LineageOS のプロパティを削除',
+    'switch.noLineageProp.note': '再起動後に反映',
+    'switch.skipMatchDevice': 'デバイスの一致をスキップ',
+    'switch.skipMatchDevice.note': 'autopif4 がお使いの端末ではなくランダムな Pixel を選びます',
+    'switch.skipDelProp': 'プロパティの削除をスキップ',
+    'switch.skipDelProp.note': 'PIF が ro.build.selinux と verifiedboot のエラー用プロパティを残します',
+    'switch.skipPersistProp': 'persist プロパティをスキップ',
+    'switch.skipPersistProp.note': 'ROM の偽装用 persist プロパティを PIF が変更しません',
+    'switch.scriptsOnly': 'スクリプトのみモード',
+    'switch.scriptsOnly.note': 'Zygisk による偽装なし、次回インストール時に反映',
+    'files.title': 'ファイル',
+    'files.blacklist': 'ブラックリスト',
+    'files.blacklist.note': '（Action 時に target.txt から除外）',
+    'files.target.note': '（Action 時に書き換え）',
+    'files.hash': 'VBMeta ダイジェスト',
+    'files.hash.note': '（再起動後に反映、空欄で無効）',
+    'files.save': '保存',
+    'files.badHash': 'VBMeta ダイジェストは16進数64文字で入力してください',
+    'files.saved': '保存しました',
+    'files.saveFailed': '保存に失敗しました',
+    'hma.apply': 'HMA 設定を適用',
+    'hma.note': 'HMA の設定を Integrity Box のテンプレートに置き換えます。現在の設定は /data/adb/HMA にバックアップされます。',
+    'hma.app': 'アプリ',
+    'hma.notInstalled': '未インストール',
+    'hma.templates': 'テンプレート',
+    'hma.none': 'なし',
+    'hma.apps': '設定済みアプリ',
+    'hma.applied': 'HMA 設定を適用しました',
+  },
+};
+
+function storedLang() {
+  try { return localStorage.getItem('lang') || 'auto'; } catch { return 'auto'; }
+}
+const LANG_SETTING = storedLang();
+const LANG = LANG_SETTING in I18N ? LANG_SETTING : navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+// missing translations fall back to English
+function t(key, vars = {}) {
+  const text = I18N[LANG][key] ?? I18N.en[key] ?? key;
+  return typeof text === 'function' ? text(vars) : text.replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+}
+
+function applyI18n() {
+  document.documentElement.lang = LANG;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  const select = $('lang');
+  select.value = LANG_SETTING;
+  select.onchange = () => {
+    try { localStorage.setItem('lang', select.value); } catch {}
+    location.reload();
+  };
+}
+
+// [flag file, translation key, command to run after enabling]
 const SWITCHES = [
-  [`${BOX}/keep-keybox`, 'Keep keybox', 'Action does not download the keybox'],
-  [`${BOX}/NoLineageProp`, 'Delete LineageOS props', 'Applied on reboot'],
-  [`${MOD}/skipmatchdevice`, 'Skip device matching', 'autopif4 picks a random Pixel instead of yours'],
-  [`${MOD}/skipdelprop`, 'Skip prop deletion', 'PIF keeps ro.build.selinux and verifiedboot error props'],
-  [`${MOD}/skippersistprop`, 'Skip persist props', 'PIF leaves ROM spoofing persist props alone'],
-  [`${MOD}/scripts-only-mode`, 'Scripts-only mode', 'No Zygisk spoofing, applied on next install'],
+  [`${BOX}/keep-keybox`, 'keepKeybox'],
+  [`${BOX}/auto-update`, 'autoUpdate', `sh ${MOD}/autoupdate.sh --start`],
+  [`${BOX}/NoLineageProp`, 'noLineageProp'],
+  [`${MOD}/skipmatchdevice`, 'skipMatchDevice'],
+  [`${MOD}/skipdelprop`, 'skipDelProp'],
+  [`${MOD}/skippersistprop`, 'skipPersistProp'],
+  [`${MOD}/scripts-only-mode`, 'scriptsOnly'],
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -211,14 +401,14 @@ function spawn(cmd, onLine = () => {}) {
 // show streamed lines in a <pre> while a long command runs
 async function runLogged(pre, cmd) {
   let streamed = false;
-  pre.textContent = 'Running ...';
+  pre.textContent = t('run.running');
   const { errno, stdout } = await spawn(`${cmd} 2>&1`, (line) => {
     if (!streamed) pre.textContent = '';
     streamed = true;
     pre.textContent += `${line}\n`;
     pre.scrollTop = pre.scrollHeight;
   });
-  pre.textContent = stdout.trim() || (errno === 0 ? 'Done' : `Failed (${errno})`);
+  pre.textContent = stdout.trim() || (errno === 0 ? t('run.done') : t('run.failed', { code: errno }));
   return errno;
 }
 
@@ -262,17 +452,19 @@ async function loadStatus() {
     grep -m1 'Estimated Expiry:' ${MOD}/custom.pif.prop 2>/dev/null | sed 's/.*: */expiry=/'
     [ -f ${TS}/target.txt ] && echo "targets=$(grep -c . ${TS}/target.txt)"
     [ -f ${TS}/security_patch.txt ] && echo "patch=$(grep . ${TS}/security_patch.txt | tr '\\n' ' ')"
+    [ -f ${BOX}/last-update ] && echo "last=$(cat ${BOX}/last-update)"
   `);
   const s = parseKeyValues(stdout);
   const expired = s.expiry && s.expiry !== 'Unknown' && new Date(s.expiry) < new Date();
   fillList($('status'), [
-    ['Module', `${s.version || '?'}${s.disabled ? ' (disabled)' : ''}`, s.disabled ? 'bad' : ''],
-    ['Mode', s.scriptsonly ? 'Scripts-only' : 'Zygisk'],
-    ['Tricky Store', s.trickystore ? 'Enabled' : 'Not installed or disabled', s.trickystore ? 'ok' : 'bad'],
-    ['Fingerprint', s.FINGERPRINT || 'None, run Action', s.FINGERPRINT ? '' : 'bad'],
-    ['Expires', s.expiry ? `${s.expiry}${expired ? ' (expired, run Action)' : ''}` : '-', expired ? 'bad' : ''],
-    ['target.txt', s.targets ? `${s.targets} ${s.targets === '1' ? 'app' : 'apps'}` : 'Missing', s.targets ? '' : 'bad'],
-    ['Security patch', s.patch || '-'],
+    [t('status.module'), `${s.version || '?'}${s.disabled ? t('status.disabled') : ''}`, s.disabled ? 'bad' : ''],
+    [t('status.mode'), s.scriptsonly ? t('status.scriptsOnly') : t('status.zygisk')],
+    ['Tricky Store', s.trickystore ? t('status.enabled') : t('status.tsMissing'), s.trickystore ? 'ok' : 'bad'],
+    [t('status.fingerprint'), s.FINGERPRINT || t('status.noFingerprint'), s.FINGERPRINT ? '' : 'bad'],
+    [t('status.expires'), s.expiry ? `${s.expiry}${expired ? t('status.expired') : ''}` : '-', expired ? 'bad' : ''],
+    ['target.txt', s.targets ? t('status.apps', { n: s.targets }) : t('status.missing'), s.targets ? '' : 'bad'],
+    [t('status.patch'), s.patch || '-'],
+    [t('status.lastUpdate'), s.last ? new Date(s.last * 1000).toLocaleString(LANG) : t('status.never')],
   ]);
 }
 
@@ -313,14 +505,14 @@ async function loadKeybox() {
   }
   $('check-revoked').disabled = keyboxSerials.length === 0;
   fillList($('keybox'), certs.length ? [
-    ['Keys', algorithms.join(', ') || '?'],
-    ['Certificates', String(certs.length)],
-  ] : [['Keybox', 'Missing, run Action or load one', 'bad']]);
+    [t('keybox.keys'), algorithms.join(', ') || '?'],
+    [t('keybox.certs'), String(certs.length)],
+  ] : [['Keybox', t('keybox.missing'), 'bad']]);
 }
 
 async function checkRevoked() {
   $('check-revoked').disabled = true;
-  $('keybox-msg').textContent = 'Downloading revocation list ...';
+  $('keybox-msg').textContent = t('keybox.downloading');
   const { errno, stdout } = await spawn(`
     ${DOWNLOAD}
     F=$(mktemp)
@@ -330,25 +522,25 @@ async function checkRevoked() {
   `);
   $('check-revoked').disabled = false;
   if (errno !== 0) {
-    $('keybox-msg').textContent = 'Could not download the revocation list';
+    $('keybox-msg').textContent = t('keybox.downloadFailed');
     return;
   }
   const revoked = stdout.split('\n').filter(Boolean);
   $('keybox-msg').textContent = revoked.length
-    ? `Revoked: ${revoked.length} of ${keyboxSerials.length} certificates are on Google's list`
-    : 'Not revoked: no certificate is on Google\'s list';
+    ? t('keybox.revoked', { r: revoked.length, n: keyboxSerials.length })
+    : t('keybox.notRevoked');
   $('keybox-msg').className = revoked.length ? 'bad' : 'ok';
 }
 
 async function scanKeyboxes() {
   $('keybox-msg').className = 'muted';
-  $('keybox-msg').textContent = 'Searching /sdcard ...';
+  $('keybox-msg').textContent = t('keybox.searching');
   const { stdout } = await exec(`
     find /sdcard/ -maxdepth 3 -path /sdcard/Android -prune -o -name '*.xml' -size -256k -print 2>/dev/null |
       while read -r F; do grep -q '</AndroidAttestation>' "$F" && echo "$F"; done
   `);
   const files = stdout.split('\n').filter(Boolean);
-  $('keybox-msg').textContent = files.length ? 'Loading a keybox also turns on "Keep keybox"' : 'No keybox files found in /sdcard';
+  $('keybox-msg').textContent = files.length ? t('keybox.loadNote') : t('keybox.noFiles');
   const list = $('keybox-files');
   list.replaceChildren();
   for (const file of files) {
@@ -357,7 +549,7 @@ async function scanKeyboxes() {
     const button = document.createElement('button');
     name.textContent = file;
     button.className = 'secondary';
-    button.textContent = 'Load';
+    button.textContent = t('keybox.load');
     button.onclick = () => loadKeyboxFile(file);
     li.append(name, button);
     list.append(li);
@@ -367,17 +559,18 @@ async function scanKeyboxes() {
 async function loadKeyboxFile(file) {
   const { errno, stdout } = await exec(`
     F="$(echo ${b64(file)} | base64 -d)"
-    grep -q 'BEGIN CERTIFICATE' "$F" || { echo "Not a valid keybox"; exit 1; }
+    grep -q 'BEGIN CERTIFICATE' "$F" || { echo invalid; exit 1; }
     mkdir -p ${TS} ${BOX}
     touch ${BOX}/keep-keybox
-    if cmp -s "$F" ${TS}/keybox.xml; then echo "Keybox is already loaded"; exit 0; fi
+    if cmp -s "$F" ${TS}/keybox.xml; then echo already; exit 0; fi
     [ -f ${TS}/keybox.xml.bak ] || cp -f ${TS}/keybox.xml ${TS}/keybox.xml.bak 2>/dev/null
     cp -f "$F" ${TS}/keybox.xml && chmod 644 ${TS}/keybox.xml || exit 1
     rm -rf ${TS}/key_db/* ${TS}/persistent_keys/*
     sh ${MOD}/killpi.sh >/dev/null 2>&1
-    echo "Keybox loaded"
+    echo loaded
   `);
-  toast(stdout.trim() || (errno === 0 ? 'Done' : 'Failed'));
+  const result = stdout.trim();
+  toast(['invalid', 'already', 'loaded'].includes(result) ? t(`keybox.${result}`) : errno === 0 ? t('run.done') : t('failed'));
   $('keybox-files').replaceChildren();
   $('keybox-msg').textContent = '';
   await Promise.all([loadKeybox(), loadSwitches()]);
@@ -388,22 +581,23 @@ async function loadSwitches() {
   const enabled = new Set(stdout.split('\n').filter(Boolean).map(Number));
   const box = $('switches');
   box.replaceChildren();
-  SWITCHES.forEach(([path, title, note], i) => {
+  SWITCHES.forEach(([path, key, start], i) => {
     const label = document.createElement('label');
     const text = document.createElement('span');
     const small = document.createElement('small');
     const input = document.createElement('input');
     label.className = 'switch';
-    text.textContent = title;
-    small.textContent = note;
+    text.textContent = t(`switch.${key}`);
+    small.textContent = t(`switch.${key}.note`);
     text.append(small);
     input.type = 'checkbox';
     input.checked = enabled.has(i);
     input.onchange = async () => {
-      const { errno } = await exec(input.checked ? `mkdir -p "$(dirname ${path})" && touch ${path}` : `rm -f ${path}`);
+      const enable = `mkdir -p "$(dirname ${path})" && touch ${path}${start ? ` && ${start}` : ''}`;
+      const { errno } = await exec(input.checked ? enable : `rm -f ${path}`);
       if (errno !== 0) {
         input.checked = !input.checked;
-        toast('Failed');
+        toast(t('failed'));
       }
     };
     label.append(text, input);
@@ -427,7 +621,7 @@ async function loadFiles() {
 async function saveFiles() {
   const hash = $('hash').value.replace(/\s/g, '').toLowerCase();
   if (hash && !/^[0-9a-f]{64}$/.test(hash)) {
-    toast('VBMeta digest must be 64 hex characters');
+    toast(t('files.badHash'));
     return;
   }
   const lines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
@@ -440,7 +634,7 @@ async function saveFiles() {
     ${write(`${TS}/target.txt`, lines($('target').value))}
     ${write(`${BOX}/hash.txt`, hash)}
   `);
-  toast(errno === 0 ? 'Saved' : 'Failed to save');
+  toast(errno === 0 ? t('files.saved') : t('files.saveFailed'));
   await Promise.all([loadFiles(), loadStatus()]);
 }
 
@@ -464,9 +658,9 @@ async function loadHma() {
     try { if (errno === 0) config = JSON.parse(stdout); } catch {}
   }
   fillList($('hma'), [
-    ['App', s.app || 'Not installed', s.app ? '' : 'bad'],
-    ['Templates', config ? Object.keys(config.templates || {}).join(', ') || 'None' : '-'],
-    ['Configured apps', config ? String(Object.keys(config.scope || {}).length) : '-'],
+    [t('hma.app'), s.app || t('hma.notInstalled'), s.app ? '' : 'bad'],
+    [t('hma.templates'), config ? Object.keys(config.templates || {}).join(', ') || t('hma.none') : '-'],
+    [t('hma.apps'), config ? String(Object.keys(config.scope || {}).length) : '-'],
   ]);
 }
 
@@ -478,17 +672,18 @@ async function applyHma() {
   } finally {
     $('apply-hma').disabled = false;
   }
-  toast(errno === 0 ? 'HMA config applied' : 'Failed');
+  toast(errno === 0 ? t('hma.applied') : t('failed'));
   await loadHma();
 }
 
+applyI18n();
 if (typeof ksu === 'undefined') {
   $('unsupported').style.display = 'block';
 } else {
   $('run-action').onclick = runAction;
   $('killpi').onclick = async () => {
     await exec(`sh ${MOD}/killpi.sh`);
-    toast('Restarted');
+    toast(t('status.restarted'));
   };
   $('check-revoked').onclick = checkRevoked;
   $('scan-keybox').onclick = scanKeyboxes;
