@@ -124,7 +124,10 @@ ul.files li { display: flex; justify-content: space-between; gap: 8px; align-ite
   <div class="row">
     <button class="secondary" id="check-revoked" data-i18n="keybox.checkRevoked">Check revocation</button>
     <button class="secondary" id="scan-keybox" data-i18n="keybox.scan">Find keybox files</button>
+    <button class="secondary" id="use-rkp" data-i18n="keybox.useRkp">Use Device RKP</button>
+    <button class="secondary" id="generate-keybox" data-i18n="keybox.generate">Generate keybox</button>
   </div>
+  <p class="muted" data-i18n="keybox.deviceTools">Use Device RKP imports the ROM's Google-signed Device RKP keybox when available. Generate keybox makes a self-signed keybox (not Google-trusted) for testing or software attestation.</p>
   <p class="muted" id="keybox-msg"></p>
   <ul class="files" id="keybox-files"></ul>
 </section>
@@ -211,6 +214,19 @@ const I18N = {
     'keybox.invalid': 'Not a valid keybox',
     'keybox.already': 'Keybox is already loaded',
     'keybox.loaded': 'Keybox loaded',
+    'keybox.useRkp': 'Use Device RKP',
+    'keybox.generate': 'Generate keybox',
+    'keybox.deviceTools': "Use Device RKP imports the ROM's Google-signed Device RKP keybox when available. Generate keybox makes a self-signed keybox (not Google-trusted) for testing or software attestation.",
+    'keybox.rkpLoading': 'Loading the Device RKP keybox ...',
+    'keybox.rkpLoaded': 'Device RKP keybox loaded',
+    'keybox.rkpUnavailable': 'Device RKP keybox unavailable',
+    'keybox.rkpFailed': 'Device RKP failed',
+    'keybox.generateLoading': 'Generating self-signed keybox ...',
+    'keybox.generated': 'Self-signed keybox loaded (not Google-trusted)',
+    'keybox.generateFailed': 'Could not load the generated keybox',
+    'keybox.generateError': 'Keybox generation failed: {msg}',
+    'keybox.generatedToast': 'Self-signed keybox generated and loaded',
+    'keybox.generatedFailed': 'Keybox generation failed',
     'options.title': 'Options',
     'switch.keepKeybox': 'Keep keybox',
     'switch.keepKeybox.note': 'Action and auto update do not download the keybox',
@@ -224,6 +240,8 @@ const I18N = {
     'switch.skipDelProp.note': 'PIF keeps ro.build.selinux and verifiedboot error props',
     'switch.skipPersistProp': 'Skip persist props',
     'switch.skipPersistProp.note': 'PIF leaves ROM spoofing persist props alone',
+    'switch.skipAddProp': 'Skip adding first API level',
+    'switch.skipAddProp.note': 'PIF does not add ro.board.first_api_level',
     'switch.scriptsOnly': 'Scripts-only mode',
     'switch.scriptsOnly.note': 'No Zygisk spoofing, applied on next install',
     'files.title': 'Files',
@@ -287,6 +305,19 @@ const I18N = {
     'keybox.invalid': '有効な Keybox ではありません',
     'keybox.already': 'この Keybox は読み込み済みです',
     'keybox.loaded': 'Keybox を読み込みました',
+    'keybox.useRkp': '端末の RKP を使用',
+    'keybox.generate': 'Keybox を生成',
+    'keybox.deviceTools': '端末の RKP を使用すると、利用可能な場合は ROM の Google 署名済み Device RKP keybox を読み込みます。Keybox を生成はテストまたはソフトウェア認証用の自己署名 keybox を作成します（Google の信頼対象ではありません）。',
+    'keybox.rkpLoading': 'Device RKP keybox を読み込み中 ...',
+    'keybox.rkpLoaded': 'Device RKP keybox を読み込みました',
+    'keybox.rkpUnavailable': 'Device RKP keybox を利用できません',
+    'keybox.rkpFailed': 'Device RKP に失敗しました',
+    'keybox.generateLoading': '自己署名 keybox を生成中 ...',
+    'keybox.generated': '自己署名 keybox を読み込みました（Google の信頼対象ではありません）',
+    'keybox.generateFailed': '生成した keybox を読み込めませんでした',
+    'keybox.generateError': 'Keybox の生成に失敗しました: {msg}',
+    'keybox.generatedToast': '自己署名 keybox を生成して読み込みました',
+    'keybox.generatedFailed': 'Keybox の生成に失敗しました',
     'options.title': 'オプション',
     'switch.keepKeybox': 'Keybox を維持',
     'switch.keepKeybox.note': 'Action と自動更新で Keybox をダウンロードしません',
@@ -300,6 +331,8 @@ const I18N = {
     'switch.skipDelProp.note': 'PIF が ro.build.selinux と verifiedboot のエラー用プロパティを残します',
     'switch.skipPersistProp': 'persist プロパティをスキップ',
     'switch.skipPersistProp.note': 'ROM の偽装用 persist プロパティを PIF が変更しません',
+    'switch.skipAddProp': '最初の API レベルを追加しない',
+    'switch.skipAddProp.note': 'PIF が ro.board.first_api_level を追加しません',
     'switch.scriptsOnly': 'スクリプトのみモード',
     'switch.scriptsOnly.note': 'Zygisk による偽装なし、次回インストール時に反映',
     'files.title': 'ファイル',
@@ -354,6 +387,7 @@ const SWITCHES = [
   [`${MOD}/skipmatchdevice`, 'skipMatchDevice'],
   [`${MOD}/skipdelprop`, 'skipDelProp'],
   [`${MOD}/skippersistprop`, 'skipPersistProp'],
+  [`${MOD}/skipaddprop`, 'skipAddProp'],
   [`${MOD}/scripts-only-mode`, 'scriptsOnly'],
 ];
 
@@ -493,6 +527,223 @@ function certSerial(pem) {
     .join('').replace(/^0+/, '');
 }
 
+// Self-signed keyboxes are generated locally with WebCrypto (not Google-trusted).
+const keyboxGen = (() => {
+  const encoder = new TextEncoder();
+
+  const concat = (...parts) => {
+    const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+      bytes.set(part, offset);
+      offset += part.length;
+    }
+    return bytes;
+  };
+
+  const length = (n) => {
+    if (n < 0x80) return Uint8Array.of(n);
+    const bytes = [];
+    while (n) {
+      bytes.unshift(n & 0xff);
+      n = Math.floor(n / 0x100);
+    }
+    return Uint8Array.of(0x80 | bytes.length, ...bytes);
+  };
+
+  const tlv = (tag, ...parts) => {
+    const body = concat(...parts);
+    return concat(Uint8Array.of(tag), length(body.length), body);
+  };
+  const seq = (...parts) => tlv(0x30, ...parts);
+  const set = (...parts) => tlv(0x31, ...parts);
+  const bool = () => tlv(0x01, Uint8Array.of(0xff));
+
+  const int = (value) => {
+    let bytes;
+    if (typeof value === 'number') {
+      const out = [];
+      do {
+        out.unshift(value & 0xff);
+        value = Math.floor(value / 0x100);
+      } while (value);
+      bytes = Uint8Array.from(out);
+    } else {
+      bytes = Uint8Array.from(value);
+    }
+    let i = 0;
+    while (i < bytes.length - 1 && bytes[i] === 0) i++;
+    bytes = bytes.slice(i);
+    if (bytes[0] & 0x80) bytes = concat(Uint8Array.of(0), bytes);
+    return tlv(0x02, bytes);
+  };
+
+  const oid = (text) => {
+    const parts = text.split('.').map(Number);
+    const bytes = [40 * parts[0] + parts[1]];
+    for (const value of parts.slice(2)) {
+      const chunk = [value & 0x7f];
+      for (let n = value >> 7; n; n >>= 7) chunk.unshift((n & 0x7f) | 0x80);
+      bytes.push(...chunk);
+    }
+    return tlv(0x06, Uint8Array.from(bytes));
+  };
+
+  const name = (cn) => seq(set(seq(oid('2.5.4.3'), tlv(0x0c, encoder.encode(cn)))));
+
+  const time = (date) => {
+    const text = date.toISOString().replace(/[T:-]/g, '').replace(/\.\d+Z$/, 'Z');
+    const year = date.getUTCFullYear();
+    return year >= 1950 && year <= 2049
+      ? tlv(0x17, encoder.encode(text.slice(2)))
+      : tlv(0x18, encoder.encode(text));
+  };
+
+  const extension = (id, critical, value) =>
+    seq(oid(id), ...(critical ? [bool()] : []), tlv(0x04, value));
+
+  const pem = (bytes, label) => {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    const lines = btoa(binary).match(/.{1,64}/g) || [];
+    return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----`;
+  };
+
+  const read = (bytes, offset) => {
+    const tag = bytes[offset++];
+    let len = bytes[offset++];
+    if (len & 0x80) {
+      let n = len & 0x7f;
+      len = 0;
+      while (n--) len = len * 0x100 + bytes[offset++];
+    }
+    return { tag, value: bytes.subarray(offset, offset + len), end: offset + len };
+  };
+
+  const keyPair = (type) => type === 'rsa'
+    ? crypto.subtle.generateKey(
+        { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: Uint8Array.of(1, 0, 1), hash: 'SHA-256' },
+        true,
+        ['sign', 'verify'],
+      )
+    : crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+
+  const randomSerial = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[0] = (bytes[0] & 0x7f) | 1;
+    return bytes;
+  };
+
+  const makeCert = async (type, signerKey, subjectPublicKey, serial, subject, issuer, pathLen) => {
+    const spki = new Uint8Array(await crypto.subtle.exportKey('spki', subjectPublicKey));
+    const sigAlg = type === 'rsa'
+      ? seq(oid('1.2.840.113549.1.1.11'), tlv(0x05))
+      : seq(oid('1.2.840.10045.4.3.2'));
+    const notBefore = new Date(Date.now() - 300000);
+    const notAfter = new Date(notBefore.getTime() + 3650 * 86400000);
+    const constraints = pathLen == null ? seq(bool()) : seq(bool(), int(pathLen));
+    const tbs = seq(
+      tlv(0xa0, int(2)),
+      int(serial),
+      sigAlg,
+      name(issuer),
+      seq(time(notBefore), time(notAfter)),
+      name(subject),
+      spki,
+      tlv(0xa3, seq(
+        extension('2.5.29.19', true, constraints),
+        extension('2.5.29.15', true, tlv(0x03, Uint8Array.of(2, 0x84))),
+      )),
+    );
+    let signature;
+    if (type === 'rsa') {
+      signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', signerKey, tbs));
+    } else {
+      const raw = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signerKey, tbs));
+      const half = raw.length / 2;
+      signature = seq(int(raw.slice(0, half)), int(raw.slice(half)));
+    }
+    return seq(tbs, sigAlg, tlv(0x03, concat(Uint8Array.of(0), signature)));
+  };
+
+  const chain = async (type) => {
+    const root = await keyPair(type);
+    const batch = await keyPair(type);
+    const rootCert = await makeCert(type, root.privateKey, root.publicKey, randomSerial(), 'Generated Root', 'Generated Root', null);
+    const batchCert = await makeCert(type, root.privateKey, batch.publicKey, randomSerial(), 'Generated', 'Generated Root', 0);
+    return {
+      key: batch.privateKey,
+      certs: [pem(batchCert, 'CERTIFICATE'), pem(rootCert, 'CERTIFICATE')],
+    };
+  };
+
+  const b64url = (text) => Uint8Array.from(
+    atob(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4)),
+    (c) => c.charCodeAt(0),
+  );
+
+  const ecPrivatePem = async (key) => {
+    const jwk = await crypto.subtle.exportKey('jwk', key);
+    const sec1 = seq(
+      int(1),
+      tlv(0x04, b64url(jwk.d)),
+      tlv(0xa0, oid('1.2.840.10045.3.1.7')),
+      tlv(0xa1, tlv(0x03, concat(Uint8Array.of(0, 4), b64url(jwk.x), b64url(jwk.y)))),
+    );
+    return pem(sec1, 'EC PRIVATE KEY');
+  };
+
+  const rsaPrivatePem = async (key) => {
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', key));
+    const outer = read(pkcs8, 0);
+    const items = [];
+    for (let pos = 0; pos < outer.value.length;) {
+      const item = read(outer.value, pos);
+      items.push(item);
+      pos = item.end;
+    }
+    if (items.length < 3 || items[2].tag !== 0x04) throw new Error('Unexpected PKCS#8 layout');
+    return pem(items[2].value, 'RSA PRIVATE KEY');
+  };
+
+  const indent = (text, spaces) => text.split('\n').map((line) => ' '.repeat(spaces) + line).join('\n');
+
+  const keyXml = (algorithm, privateKey, certs) => `        <Key algorithm="${algorithm}">
+            <PrivateKey format="pem">
+${indent(privateKey, 16)}
+            </PrivateKey>
+            <CertificateChain>
+                <NumberOfCertificates>${certs.length}</NumberOfCertificates>
+${certs.map((cert) => `                <Certificate format="pem">
+${indent(cert, 20)}
+                </Certificate>`).join('\n')}
+            </CertificateChain>
+        </Key>`;
+
+  const supported = () => typeof btoa === 'function' && typeof crypto !== 'undefined' &&
+    !!crypto.subtle && typeof TextEncoder === 'function';
+
+  const generate = async () => {
+    const ec = await chain('ec');
+    const rsa = await chain('rsa');
+    const ecKey = await ecPrivatePem(ec.key);
+    const rsaKey = await rsaPrivatePem(rsa.key);
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<AndroidAttestation>
+    <NumberOfKeyboxes>1</NumberOfKeyboxes>
+    <Keybox DeviceID="sw">
+${keyXml('ecdsa', ecKey, ec.certs)}
+${keyXml('rsa', rsaKey, rsa.certs)}
+    </Keybox>
+</AndroidAttestation>
+`;
+  };
+
+  return { supported, generate };
+})();
+
 let keyboxSerials = [];
 
 async function loadKeybox() {
@@ -559,7 +810,11 @@ async function scanKeyboxes() {
 async function loadKeyboxFile(file) {
   const { errno, stdout } = await exec(`
     F="$(echo ${b64(file)} | base64 -d)"
-    grep -q 'BEGIN CERTIFICATE' "$F" || { echo invalid; exit 1; }
+    grep -q '</AndroidAttestation>' "$F" &&
+    grep -q '<Keybox' "$F" &&
+    grep -q 'BEGIN EC PRIVATE KEY' "$F" &&
+    ! grep -q 'BEGIN PRIVATE KEY' "$F" &&
+    [ "$(grep -o '<Certificate' "$F" | grep -c .)" -ge 3 ] || { echo invalid; exit 1; }
     mkdir -p ${TS} ${BOX}
     touch ${BOX}/keep-keybox
     if cmp -s "$F" ${TS}/keybox.xml; then echo already; exit 0; fi
@@ -574,6 +829,78 @@ async function loadKeyboxFile(file) {
   $('keybox-files').replaceChildren();
   $('keybox-msg').textContent = '';
   await Promise.all([loadKeybox(), loadSwitches()]);
+}
+
+async function useDeviceRkp() {
+  const button = $('use-rkp');
+  const msg = $('keybox-msg');
+  button.disabled = true;
+  msg.className = 'muted';
+  msg.textContent = t('keybox.rkpLoading');
+  try {
+    const { errno, stdout } = await spawn(`sh ${MOD}/rkp.sh 2>&1`, (line) => {
+      if (line) msg.textContent = line;
+    });
+    if (errno === 0) {
+      msg.className = 'ok';
+      msg.textContent = t('keybox.rkpLoaded');
+      toast(t('keybox.rkpLoaded'));
+    } else {
+      const last = stdout.trim().split('\n').filter(Boolean).pop();
+      msg.className = 'bad';
+      msg.textContent = last || t('keybox.rkpUnavailable');
+      toast(t('keybox.rkpFailed'));
+    }
+  } catch (e) {
+    msg.className = 'bad';
+    msg.textContent = `${t('keybox.rkpFailed')}: ${e.message || e}`;
+    toast(t('keybox.rkpFailed'));
+  } finally {
+    button.disabled = false;
+    await Promise.all([loadKeybox(), loadSwitches()]);
+  }
+}
+
+async function generateKeybox() {
+  const button = $('generate-keybox');
+  const msg = $('keybox-msg');
+  button.disabled = true;
+  msg.className = 'muted';
+  msg.textContent = t('keybox.generateLoading');
+  try {
+    const xml = await keyboxGen.generate();
+    const data = b64(xml);
+    const { errno, stdout } = await spawn(`
+      umask 077
+      mkdir -p ${TS} ${BOX} || exit 1
+      T=$(mktemp /data/local/tmp/ibkeybox.XXXXXX) || exit 1
+      trap 'rm -f "$T"' EXIT
+      echo ${data} | base64 -d > "$T" || exit 1
+      grep -q '</AndroidAttestation>' "$T" &&
+      grep -q '<Keybox' "$T" &&
+      grep -q 'BEGIN EC PRIVATE KEY' "$T" &&
+      ! grep -q 'BEGIN PRIVATE KEY' "$T" &&
+      [ "$(grep -o '<Certificate' "$T" | grep -c .)" -ge 3 ] || { echo "Generated keybox is invalid"; exit 1; }
+      touch ${BOX}/keep-keybox
+      if [ -f ${TS}/keybox.xml ] && [ ! -f ${TS}/keybox.xml.bak ]; then cp -f ${TS}/keybox.xml ${TS}/keybox.xml.bak; fi
+      cp -f "$T" ${TS}/keybox.xml && chmod 644 ${TS}/keybox.xml || exit 1
+      rm -rf ${TS}/key_db/* ${TS}/persistent_keys/*
+      sh ${MOD}/killpi.sh >/dev/null 2>&1
+      echo "Self-signed keybox generated and loaded"
+    `);
+    msg.className = errno === 0 ? 'ok' : 'bad';
+    msg.textContent = errno === 0
+      ? t('keybox.generated')
+      : (stdout.trim() || t('keybox.generateFailed'));
+    toast(errno === 0 ? t('keybox.generatedToast') : t('keybox.generatedFailed'));
+  } catch (e) {
+    msg.className = 'bad';
+    msg.textContent = t('keybox.generateError', { msg: e.message || e });
+    toast(t('keybox.generatedFailed'));
+  } finally {
+    button.disabled = !keyboxGen.supported();
+    await Promise.all([loadKeybox(), loadSwitches()]);
+  }
 }
 
 async function loadSwitches() {
@@ -687,6 +1014,9 @@ if (typeof ksu === 'undefined') {
   };
   $('check-revoked').onclick = checkRevoked;
   $('scan-keybox').onclick = scanKeyboxes;
+  $('use-rkp').onclick = useDeviceRkp;
+  $('generate-keybox').onclick = generateKeybox;
+  $('generate-keybox').disabled = !keyboxGen.supported();
   $('save-files').onclick = saveFiles;
   $('apply-hma').onclick = applyHma;
   loadStatus();

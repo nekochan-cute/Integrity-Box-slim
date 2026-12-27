@@ -2,13 +2,14 @@
 
 A stripped-down [Integrity Box](https://github.com/MeowDump/Integrity-Box).
 
-It is the unmodified upstream [PlayIntegrityFork](https://github.com/osm0sis/PlayIntegrityFork) by osm0sis (included as a submodule) plus a few small scripts that set up the Tricky Store keybox and target list. The module ID is still `playintegrityfix`, so it installs over Integrity Box or PIF.
+It is based on the upstream [PlayIntegrityFork](https://github.com/osm0sis/PlayIntegrityFork) by osm0sis (included as a submodule) plus a few small scripts that set up the Tricky Store keybox and target list. The module ID is still `playintegrityfix`, so it installs over Integrity Box or PIF.
 
 ## Requirements
 
 - Magisk, KernelSU or APatch
 - Zygisk (built into Magisk, or Zygisk Next etc.)
 - [Tricky Store OSS](https://github.com/beakthoven/TrickyStoreOSS) or a compatible module
+- For the WebUI's "Use Device RKP" button: a ROM with Device RKP (DuckRkp) and a device whose RKP provisioning is accepted by Google
 
 ## Usage
 
@@ -40,11 +41,13 @@ The boot service restarts DroidGuard and the Play Store only if this setup chang
 
 KernelSU, APatch and MMRL open it from the module list. On Magisk use [KsuWebUI Standalone](https://github.com/5ec1cff/KsuWebUIStandalone) or MMRL.
 
-It shows the module, fingerprint and keybox state, runs the Action, checks the keybox against Google's revocation list, loads a keybox file from `/sdcard` (which turns on `keep-keybox`), applies the Hide My Applist config, and edits the options below and `target.txt`.
+It shows the module, fingerprint and keybox state, runs the Action, checks the keybox against Google's revocation list, loads a keybox file from `/sdcard` (which turns on `keep-keybox`), imports the ROM's Google-signed Device RKP keybox when available, generates a self-signed keybox on-device with WebCrypto (not trusted by Google; for testing or software attestation), applies the Hide My Applist config, and edits the options below and `target.txt`.
+
+"Use Device RKP" runs `rkp.sh`. It checks that no keybox was imported in ROM Settings, enables the ROM's Device RKP setting when needed, waits for `/data/system/duck_rkp.xml` (up to two minutes), and loads that keybox into `/data/adb/tricky_store/keybox.xml`. The keybox comes from the ROM's RKP provisioning and requires that ROM and the device's hardware provisioning, so it is not generated offline and is not available on ROMs without Device RKP.
 
 The page is available in English and Japanese. It follows the system language by default; the selector in the header overrides it.
 
-The Action, the revocation check and the HMA config run through the manager's `ksu.spawn`, so the page stays responsive and the Action log is shown while it runs. Other controls are disabled until the Action finishes. Managers without `ksu.spawn` fall back to `ksu.exec`, which blocks the page until the command ends.
+The Action, the revocation check, Device RKP import, keybox generation and the HMA config run through the manager's `ksu.spawn`, so the page stays responsive and the Action log is shown while it runs. Other controls are disabled until the Action finishes. Managers without `ksu.spawn` fall back to `ksu.exec`, which blocks the page until the command ends.
 
 ## Daily auto update
 
@@ -58,7 +61,7 @@ The last successful update, including a manual Action, is stored in `last-update
 
 ## Hide My Applist
 
-`hma-config.json` is Integrity Box's Hide My Applist config (Meow Blacklist / Whitelist templates). The WebUI's "Apply HMA config" runs `hma.sh`, which picks the first installed app of HMA-OSS (`org.frknkrc44.hma_oss`), `com.google.android.hmal` and Hide My Applist (`com.tsng.hidemyapplist`):
+`hma-config.json` is Integrity Box's Hide My Applist config (Meow Blacklist v10.1 / Meow Whitelist v10.1 templates). The WebUI's "Apply HMA config" runs `hma.sh`, which picks the first installed app of HMA-OSS (`org.frknkrc44.hma_oss`), `com.google.android.hmal` and Hide My Applist (`com.tsng.hidemyapplist`):
 
 - Hide My Applist and `com.google.android.hmal` load `files/config.json` from their app data on launch and sync it to their service. The script writes the config there, launches the app and waits until the app has rewritten the file. If it does not, the previous config is restored.
 - HMA-OSS keeps the config in its service directory `/data/misc/hide_my_applist_*`. The service reads it on boot, so the config applies after a reboot; long-pressing the status card in HMA-OSS reloads it right away.
@@ -78,7 +81,7 @@ Files in `/data/adb/Box-Brain`:
 
 If `/data/adb/tricky_store/tee_status` contains `teeBroken=true`, every `target.txt` entry gets a `!` suffix.
 
-PIF settings (`custom.pif.prop`, `skipmatchdevice`, `skipdelprop`, `skippersistprop`, ...) otherwise work as described in the [PlayIntegrityFork README](https://github.com/osm0sis/PlayIntegrityFork#readme). The integrity setup reapplies `spoofProvider=0` while Tricky Store and a keybox are active.
+PIF settings (`custom.pif.prop`, `skipaddprop`, `skipmatchdevice`, `skipdelprop`, `skippersistprop`, ...) otherwise work as described in the [PlayIntegrityFork README](https://github.com/osm0sis/PlayIntegrityFork#readme). The integrity setup reapplies `spoofProvider=0` while Tricky Store and a keybox are active.
 
 The first `keybox.xml` and `target.txt` that get replaced are saved as `.bak` and restored on uninstall, together with removing `/data/adb/Box-Brain`. A saved ROM PIF profile is restored only if the ROM setting is still empty; a newer user-selected profile is not overwritten.
 
@@ -103,6 +106,13 @@ Needs JDK 21 and the Android SDK. The zip is written to `out/`. GitHub Actions b
 Pushing a tag named after `module.prop`'s version (for example `v45-slim.2`) builds the zip on GitHub Actions and publishes it as a GitHub release, using that version's entry below as the release notes.
 
 ## Changes
+
+### v45-slim.4
+
+- Added a WebUI "Use Device RKP" button that imports the ROM's Google-signed Device RKP keybox, enabling Device RKP and waiting for provisioning when needed. This requires the ROM's Device RKP support and Google accepting the device's RKP provisioning.
+- Added a WebUI "Generate keybox" button that creates a self-signed ECDSA/RSA keybox on-device with WebCrypto and loads it, backing up the previous keybox. The certificates are not Google-trusted, so this is for testing or software attestation.
+- Updated the bundled PlayIntegrityFork to the upstream v19 base while keeping the `playintegrityfix` module ID, and added the `skipaddprop` switch and upstream autopif4, migration and cleanup fixes.
+- Applied Integrity Box's keybox validation (SEC1 EC private key and a certificate chain of at least three entries) to downloaded and loaded keyboxes, and updated the bundled Hide My Applist config to v10.1.
 
 ### v45-slim.3
 
