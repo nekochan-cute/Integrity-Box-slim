@@ -42,8 +42,13 @@ else
     done
     xxd -r -p $TMP/keybox | tr A-Za-z N-ZA-Mn-za-m | sed -E 's/aristotle|socrates|plato|confucius//g' > $TMP/keybox.xml
 
-    if ! grep -q '</AndroidAttestation>' $TMP/keybox.xml || ! grep -q 'BEGIN CERTIFICATE' $TMP/keybox.xml; then
-        echo "! Downloaded keybox is invalid, keeping current one"
+    CERT_COUNT=$(grep -o '<Certificate' $TMP/keybox.xml 2>/dev/null | grep -c .)
+    if ! grep -q '</AndroidAttestation>' $TMP/keybox.xml ||
+       ! grep -q '<Keybox' $TMP/keybox.xml ||
+       ! grep -q 'BEGIN EC PRIVATE KEY' $TMP/keybox.xml ||
+       grep -q 'BEGIN PRIVATE KEY' $TMP/keybox.xml ||
+       [ "${CERT_COUNT:-0}" -lt 3 ]; then
+        echo "! Downloaded keybox is not usable, keeping current one"
         RC=1
     elif cmp -s $TMP/keybox.xml $TS/keybox.xml; then
         echo "- Keybox is up to date"
